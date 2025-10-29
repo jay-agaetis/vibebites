@@ -33,6 +33,10 @@ class Config:
     CHUNK_SIZE = 50  # Number of messages per chunk
     CHUNK_OVERLAP = 5
 
+    # Scheduler Settings
+    DEFAULT_REFRESH_INTERVAL = 3  # Hours
+    AVAILABLE_INTERVALS = [1, 2, 3, 6, 12, 24]  # Hours
+
     @classmethod
     def validate(cls):
         """Validate required configuration."""
