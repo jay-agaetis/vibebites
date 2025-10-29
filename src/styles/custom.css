@@ -1,0 +1,366 @@
+/* VibeBites Custom Styles - Light Coffee Theme */
+/* Coffee-themed color palette for a warm, inviting interface */
+
+:root {
+  /* Coffee Theme Colors */
+  --color-cream: #F5E6D3;
+  --color-latte: #D4A574;
+  --color-espresso: #6B4423;
+  --color-cappuccino: #E8D5C4;
+  --color-mocha: #8B6F47;
+  --color-white: #ffffff;
+
+  /* Cream Shades (Light backgrounds) */
+  --color-cream-100: #FFFFFF;
+  --color-cream-200: #FFF8F0;
+  --color-cream-300: #F9F0E6;
+  --color-cream-400: #F5E6D3;
+  --color-cream-500: #EDD9BF;
+  --color-cream-600: #E5CCAB;
+  --color-cream-700: #DCC097;
+  --color-cream-800: #D4B383;
+  --color-cream-900: #CBA66F;
+
+  /* Latte Shades (Primary accent) */
+  --color-latte-100: #F4E8D8;
+  --color-latte-200: #E9D1B1;
+  --color-latte-300: #DEBA8A;
+  --color-latte-400: #D4A574;
+  --color-latte-500: #C99559;
+  --color-latte-600: #B47F43;
+  --color-latte-700: #9F6A2E;
+  --color-latte-800: #8A5518;
+  --color-latte-900: #754003;
+
+  /* Espresso Shades (Dark text) */
+  --color-espresso-100: #E8DBCE;
+  --color-espresso-200: #C8AB8D;
+  --color-espresso-300: #A8784C;
+  --color-espresso-400: #895E37;
+  --color-espresso-500: #6B4423;
+  --color-espresso-600: #5A381D;
+  --color-espresso-700: #4A2D18;
+  --color-espresso-800: #392112;
+  --color-espresso-900: #28160D;
+
+  /* Cappuccino Shades (Secondary backgrounds) */
+  --color-cappuccino-100: #FDFBF9;
+  --color-cappuccino-200: #F5F0EA;
+  --color-cappuccino-300: #E8D5C4;
+  --color-cappuccino-400: #DCBCA0;
+  --color-cappuccino-500: #D0A37C;
+  --color-cappuccino-600: #C48A58;
+  --color-cappuccino-700: #B87134;
+  --color-cappuccino-800: #965B2A;
+  --color-cappuccino-900: #744621;
+
+  /* Mocha Shades (Medium tones) */
+  --color-mocha-100: #EBE3D7;
+  --color-mocha-200: #D7C7AF;
+  --color-mocha-300: #C3AB87;
+  --color-mocha-400: #AF8F5F;
+  --color-mocha-500: #8B6F47;
+  --color-mocha-600: #765F3C;
+  --color-mocha-700: #614F32;
+  --color-mocha-800: #4C3F27;
+  --color-mocha-900: #372F1C;
+
+  /* Semantic UI Colors for Light Mode */
+  --ui-primary: var(--color-latte-500);
+  --ui-secondary: var(--color-mocha-500);
+  --ui-background-main: var(--color-cream-200);
+  --ui-background-card: var(--color-cappuccino-200);
+  --ui-background-sidebar: var(--color-cappuccino-300);
+  --ui-text-primary: var(--color-espresso-500);
+  --ui-text-secondary: var(--color-mocha-600);
+  --ui-text-light: var(--color-espresso-300);
+  --ui-border: var(--color-cappuccino-400);
+  --ui-border-subtle: var(--color-cappuccino-300);
+  --ui-accent: var(--color-latte-600);
+  --ui-highlight: var(--color-latte-400);
+}
+
+/* Streamlit Component Customization */
+
+/* Metrics */
+.stMetric {
+  background-color: var(--ui-background-card) !important;
+  padding: 15px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border);
+}
+
+.stMetric label {
+  color: var(--ui-text-secondary) !important;
+}
+
+.stMetric [data-testid="stMetricValue"] {
+  color: var(--ui-text-primary) !important;
+  font-weight: 600;
+}
+
+/* Buttons */
+.stButton > button {
+  background-color: var(--ui-primary);
+  color: var(--color-white);
+  border: none;
+  border-radius: 6px;
+  padding: 0.5rem 1rem;
+  font-weight: 500;
+  transition: all 0.3s ease;
+}
+
+.stButton > button:hover {
+  background-color: var(--ui-accent);
+  box-shadow: 0 4px 8px rgba(212, 165, 116, 0.3);
+}
+
+.stButton > button:active {
+  background-color: var(--color-latte-700);
+}
+
+/* Secondary Button Variant */
+.stButton.secondary > button {
+  background-color: var(--ui-secondary);
+}
+
+.stButton.secondary > button:hover {
+  background-color: var(--color-mocha-600);
+}
+
+/* Text Inputs */
+.stTextInput > div > div > input {
+  background-color: var(--color-white);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text-primary);
+  border-radius: 6px;
+}
+
+.stTextInput > div > div > input:focus {
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 1px var(--ui-primary);
+}
+
+/* Select Boxes */
+.stSelectbox > div > div {
+  background-color: var(--color-white);
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+}
+
+.stSelectbox > div > div:hover {
+  border-color: var(--ui-primary);
+}
+
+/* Cards/Containers */
+.element-container {
+  border-radius: 8px;
+}
+
+/* Headers */
+h1, h2, h3, h4, h5, h6 {
+  color: var(--ui-text-primary) !important;
+}
+
+h1 {
+  border-bottom: 2px solid var(--ui-primary);
+  padding-bottom: 0.5rem;
+}
+
+/* Links */
+a {
+  color: var(--ui-accent) !important;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+a:hover {
+  color: var(--color-latte-700) !important;
+  text-decoration: underline;
+}
+
+/* Sidebar */
+.css-1d391kg, [data-testid="stSidebar"] {
+  background-color: var(--ui-background-sidebar) !important;
+}
+
+.css-1d391kg h1, [data-testid="stSidebar"] h1 {
+  color: var(--ui-text-primary) !important;
+}
+
+/* Code Blocks */
+.stCodeBlock {
+  background-color: var(--color-cream-300) !important;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+}
+
+/* Tables */
+.stDataFrame {
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.stDataFrame thead {
+  background-color: var(--ui-primary) !important;
+  color: var(--color-white) !important;
+}
+
+.stDataFrame tbody tr:nth-child(even) {
+  background-color: var(--color-cream-200);
+}
+
+.stDataFrame tbody tr:hover {
+  background-color: var(--color-cream-300);
+}
+
+/* Progress Bars */
+.stProgress > div > div {
+  background-color: var(--ui-primary) !important;
+}
+
+/* Alerts/Messages */
+.stAlert {
+  border-radius: 6px;
+  border-left: 4px solid var(--ui-primary);
+  background-color: var(--color-cream-300);
+}
+
+.stSuccess {
+  background-color: var(--color-latte-100);
+  border-left-color: var(--color-latte-600);
+}
+
+.stWarning {
+  background-color: var(--color-mocha-100);
+  border-left-color: var(--color-mocha-600);
+}
+
+.stError {
+  background-color: var(--color-espresso-100);
+  border-left-color: var(--color-espresso-600);
+}
+
+/* Spinner */
+.stSpinner > div {
+  border-top-color: var(--ui-primary) !important;
+}
+
+/* Tabs */
+.stTabs [data-baseweb="tab-list"] {
+  gap: 8px;
+}
+
+.stTabs [data-baseweb="tab"] {
+  background-color: var(--color-cream-300);
+  border-radius: 6px 6px 0 0;
+  color: var(--ui-text-secondary);
+  border: 1px solid var(--ui-border);
+  border-bottom: none;
+}
+
+.stTabs [aria-selected="true"] {
+  background-color: var(--ui-primary) !important;
+  color: var(--color-white) !important;
+  border-color: var(--ui-primary) !important;
+}
+
+/* Tooltips */
+.stTooltipIcon {
+  color: var(--ui-primary);
+}
+
+/* Expanders */
+.streamlit-expanderHeader {
+  background-color: var(--ui-background-card);
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  color: var(--ui-text-primary) !important;
+}
+
+.streamlit-expanderHeader:hover {
+  background-color: var(--color-cream-300);
+  border-color: var(--ui-primary);
+}
+
+/* File Uploader */
+.stFileUploader {
+  border: 2px dashed var(--ui-primary);
+  border-radius: 8px;
+  background-color: var(--color-cream-200);
+}
+
+.stFileUploader:hover {
+  border-color: var(--ui-accent);
+  background-color: var(--color-cream-300);
+}
+
+/* Checkbox & Radio */
+.stCheckbox, .stRadio {
+  color: var(--ui-text-primary);
+}
+
+.stCheckbox input:checked ~ span,
+.stRadio input:checked ~ span {
+  background-color: var(--ui-primary) !important;
+  border-color: var(--ui-primary) !important;
+}
+
+/* Slider */
+.stSlider > div > div > div {
+  background-color: var(--ui-primary) !important;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-cream-300);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ui-primary);
+  border-radius: 5px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ui-accent);
+}
+
+/* Custom utility classes */
+.bg-primary {
+  background-color: var(--ui-primary);
+}
+
+.bg-secondary {
+  background-color: var(--ui-secondary);
+}
+
+.text-primary {
+  color: var(--ui-text-primary);
+}
+
+.text-secondary {
+  color: var(--ui-text-secondary);
+}
+
+.border-primary {
+  border-color: var(--ui-primary);
+}
+
+.card {
+  background-color: var(--ui-background-card);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+.card-hover:hover {
+  border-color: var(--ui-primary);
+  box-shadow: 0 4px 12px rgba(212, 165, 116, 0.2);
+  transition: all 0.3s ease;
+}

@@ -1,452 +1,232 @@
 """
-Slack Summary Streamer - Main Streamlit Application
-Fetches and summarizes Slack channel conversations using Cohere AI.
+VibeBites Dashboard - Main Application
+Displays summary cards for subscribed channels with click-to-detail functionality.
 """
 import streamlit as st
-from datetime import datetime, date
+from datetime import datetime
 import sys
 import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
 
-from services.slack_fetcher import SlackFetcher
-from services.summarizer import SlackSummarizer
 from services.storage import SummaryStorage
-from services.scheduler import SummaryScheduler
-from utils.helpers import get_date_range, format_date_range, get_current_timestamp
+from utils.settings_manager import SettingsManager
+from utils.styling import inject_custom_css
+from components import render_summary_cards_grid, render_empty_state, render_loading_skeleton
 from config import Config
 
 
 # Page configuration
 st.set_page_config(
-    page_title="Slack Summary Streamer",
-    page_icon="💬",
-    layout="wide"
+    page_title="VibeBites - Slack Summary Dashboard",
+    page_icon="🎵",
+    layout="wide",
+    initial_sidebar_state="collapsed"
 )
 
+# Apply custom styling
+inject_custom_css()
+
 # Initialize session state
-if 'channels' not in st.session_state:
-    st.session_state.channels = None
-if 'summary_results' not in st.session_state:
-    st.session_state.summary_results = {}  # Changed to dict to store multiple summaries
-if 'scheduler' not in st.session_state:
-    st.session_state.scheduler = SummaryScheduler()
-if 'scheduled_channels' not in st.session_state:
-    st.session_state.scheduled_channels = set()  # Track which channels have auto-refresh enabled
+SettingsManager.initialize_session_state()
+
+# Initialize storage
+storage = SummaryStorage(Config.DATABASE_PATH)
 
 
 def main():
-    """Main application flow."""
-    st.title("💬 Slack Summary Streamer")
-    st.markdown("Generate AI-powered summaries of Slack channel conversations")
+    """Main dashboard flow."""
 
-    # Sidebar for configuration
-    with st.sidebar:
-        st.header("⚙️ Configuration")
+    # Header
+    st.title("☕ VibeBites")
+    st.caption("Brewing insights from your Slack conversations")
 
-        # API Token input - prioritize bot token
-        default_token = Config.SLACK_BOT_TOKEN or Config.SLACK_ACCESS_TOKEN or ""
-        slack_token = st.text_input(
-            "Slack Bot Token",
-            value=default_token,
-            type="password",
-            help="Enter your Slack Bot User OAuth Token (xoxb-...)"
-        )
-
-        cohere_key = st.text_input(
-            "Cohere API Key",
-            value=Config.COHERE_API_KEY or "",
-            type="password",
-            help="Enter your Cohere API key"
-        )
-
-        st.divider()
-
-        # Auto-refresh settings
-        st.header("⏰ Auto-Refresh")
-
-        enable_auto_refresh = st.checkbox(
-            "Enable Auto-Refresh",
-            help="Automatically refresh summaries at specified intervals"
-        )
-
-        refresh_interval = st.selectbox(
-            "Refresh Interval",
-            options=Config.AVAILABLE_INTERVALS,
-            index=Config.AVAILABLE_INTERVALS.index(Config.DEFAULT_REFRESH_INTERVAL),
-            format_func=lambda x: f"{x} hour{'s' if x > 1 else ''}",
-            disabled=not enable_auto_refresh
-        )
-
-        # Show active scheduled jobs
-        if st.session_state.scheduled_channels:
-            st.caption(f"📅 {len(st.session_state.scheduled_channels)} channel(s) scheduled")
-
-            if st.button("Cancel All Schedules"):
-                st.session_state.scheduler.cancel_all_jobs()
-                st.session_state.scheduled_channels.clear()
-                st.rerun()
-
-        st.divider()
-        st.caption("Need tokens?")
-        st.caption("[Get Slack Token](https://api.slack.com/apps)")
-        st.caption("[Get Cohere Key](https://dashboard.cohere.com/api-keys)")
-
-    # Check if tokens are configured
-    if not slack_token or not cohere_key:
-        st.warning("Please configure your API tokens in the sidebar to continue.")
-        st.info("""
-        **Required Permissions for Slack Bot:**
-        - `channels:history` - Read messages from public channels
-        - `channels:read` - View basic channel information
-        """)
-        return
-
-    # Store tokens in session state for use in callbacks
-    st.session_state.slack_token = slack_token
-    st.session_state.cohere_key = cohere_key
-
-    # Initialize services
-    try:
-        fetcher = SlackFetcher(slack_token)
-        summarizer = SlackSummarizer(
-            api_key=cohere_key,
-            model=Config.COHERE_MODEL,
-            temperature=Config.COHERE_TEMPERATURE,
-            chunk_size=Config.CHUNK_SIZE,
-            chunk_overlap=Config.CHUNK_OVERLAP
-        )
-        storage = SummaryStorage(Config.DATABASE_PATH)
-
-    except Exception as e:
-        st.error(f"Error initializing services: {str(e)}")
-        return
-
-    # Main interface
-    col1, col2 = st.columns([2, 1])
-
-    with col1:
-        st.subheader("📺 Channel Selection")
-
-        # Fetch channels
-        if st.session_state.channels is None:
-            with st.spinner("Loading channels..."):
-                try:
-                    st.session_state.channels = fetcher.get_channels()
-                except Exception as e:
-                    st.error(f"Error fetching channels: {str(e)}")
-                    return
-
-        # Channel selector - now supports multiple
-        channel_options = {ch["name"]: ch["id"] for ch in st.session_state.channels}
-        selected_channel_names = st.multiselect(
-            "Select channels",
-            options=list(channel_options.keys()),
-            help="Choose one or more public channels to summarize"
-        )
-
-    with col2:
-        st.subheader("📅 Date Range")
-
-        range_type = st.selectbox(
-            "Time Period",
-            options=["Yesterday", "Today", "Last 7 Days", "Custom"],
-            help="Select the time range for messages"
-        )
-
-        # Custom date inputs
-        if range_type == "Custom":
-            custom_start = st.date_input("Start Date", value=date.today())
-            custom_end = st.date_input("End Date", value=date.today())
-        else:
-            custom_start = None
-            custom_end = None
-
-    # Generate summary button
     st.divider()
 
-    col_btn1, col_btn2, col_btn3 = st.columns([1, 1, 2])
+    # Load settings from database on first visit
+    if 'settings_loaded' not in st.session_state:
+        db_settings = storage.get_user_settings()
+        if db_settings:
+            SettingsManager.import_settings(db_settings)
+        st.session_state.settings_loaded = True
 
-    with col_btn1:
-        generate_btn = st.button("🔄 Generate Summary", type="primary", use_container_width=True)
+    # Check if API credentials are configured
+    is_valid, error_msg = SettingsManager.validate_api_credentials()
 
-    with col_btn2:
-        if st.session_state.summary_results:
-            clear_btn = st.button("🗑️ Clear All", use_container_width=True)
-            if clear_btn:
-                st.session_state.summary_results = {}
-                st.rerun()
+    if not is_valid:
+        # Show welcome/setup screen
+        show_welcome_screen()
+        return
 
-    # Generate summary
-    if generate_btn:
-        if not selected_channel_names:
-            st.warning("Please select at least one channel")
-            return
+    # Get subscribed channels
+    subscribed_channels = SettingsManager.get_subscribed_channels()
 
-        try:
-            # Get date range
-            if range_type == "Custom":
-                start_ts, end_ts = get_date_range(
-                    range_type,
-                    custom_start=custom_start.strftime("%Y-%m-%d"),
-                    custom_end=custom_end.strftime("%Y-%m-%d")
-                )
-            else:
-                start_ts, end_ts = get_date_range(range_type)
+    if not subscribed_channels:
+        # Show empty state - no channels subscribed
+        show_no_subscriptions_screen()
+        return
 
-            # Process multiple channels
-            st.session_state.summary_results = {}
+    # Display dashboard header with stats
+    display_dashboard_header(subscribed_channels)
 
-            # Create progress container
-            progress_container = st.container()
-            with progress_container:
-                st.info(f"Processing {len(selected_channel_names)} channel(s)...")
-                progress_bar = st.progress(0)
-                status_text = st.empty()
+    # Load and display summaries
+    display_summaries(subscribed_channels)
 
-            def process_channel(channel_name):
-                """Process a single channel."""
-                channel_id = channel_options[channel_name]
+    # Footer
+    st.divider()
+    col_footer1, col_footer2, col_footer3 = st.columns(3)
 
-                try:
-                    # Check for cached summary
-                    cached = storage.get_summary(channel_id, int(start_ts), int(end_ts))
+    with col_footer1:
+        st.caption(f"📊 Tracking {len(subscribed_channels)} channel(s)")
 
-                    if cached:
-                        return channel_name, cached, "cached"
+    with col_footer2:
+        auto_refresh = st.session_state.get('auto_refresh_enabled', False)
+        refresh_status = "Enabled" if auto_refresh else "Disabled"
+        st.caption(f"⏰ Auto-Refresh: {refresh_status}")
 
-                    # Fetch messages
-                    messages = fetcher.fetch_messages(
-                        channel_id=channel_id,
-                        start_ts=start_ts,
-                        end_ts=end_ts,
-                        limit=Config.MAX_MESSAGES_PER_FETCH
-                    )
+    with col_footer3:
+        st.caption(f"🕐 {datetime.now().strftime('%b %d, %Y %I:%M %p')}")
 
-                    if not messages:
-                        return channel_name, None, "no_messages"
 
-                    # Generate summary
-                    summary_data = summarizer.summarize_messages(
-                        messages=messages,
-                        channel_name=channel_name
-                    )
+def show_welcome_screen():
+    """Display welcome screen for first-time users."""
+    st.header("Welcome to VibeBites!")
+    st.write("Brew actionable insights from your Slack conversations with AI-powered summaries.")
 
-                    # Prepare summary for storage
-                    summary_record = {
-                        "channel_id": channel_id,
-                        "channel_name": channel_name,
-                        "time_start": int(start_ts),
-                        "time_end": int(end_ts),
-                        "last_refresh_ts": get_current_timestamp(),
-                        "topics": summary_data.get("topics", []),
-                        "actions": summary_data.get("actions", []),
-                        "open_questions": summary_data.get("open_questions", []),
-                        "tone": summary_data.get("tone", "neutral"),
-                        "markdown": summary_data.get("markdown", ""),
-                        "last_seen_ts": messages[-1]["ts"] if messages else ""
-                    }
+    st.subheader("🚀 Quick Setup Guide")
+    st.write("""
+    1. Go to **Settings** page
+    2. Enter your **Slack Bot Token** and **Cohere API Key**
+    3. Subscribe to **Slack channels** you want to track
+    4. Generate summaries and return to the dashboard
+    """)
 
-                    # Save to database
-                    storage.save_summary(summary_record)
-                    return channel_name, summary_record, "success"
+    if st.button("⚙️ Go to Settings", type="primary", use_container_width=True):
+        st.switch_page("pages/2_⚙️_Settings.py")
 
-                except Exception as e:
-                    return channel_name, str(e), "error"
+    # Info boxes
+    st.divider()
+    col_info1, col_info2 = st.columns(2)
 
-            # Process channels in parallel
-            completed = 0
-            with ThreadPoolExecutor(max_workers=3) as executor:
-                futures = {executor.submit(process_channel, ch_name): ch_name
-                          for ch_name in selected_channel_names}
+    with col_info1:
+        st.info("""
+        **📝 What You'll Need:**
+        - Slack Bot Token (xoxb-...)
+        - Cohere API Key
+        - Access to Slack workspace
+        """)
 
-                for future in as_completed(futures):
-                    channel_name, result, status = future.result()
-                    completed += 1
+    with col_info2:
+        st.info("""
+        **🔗 Get Your Tokens:**
+        - [Create Slack App](https://api.slack.com/apps)
+        - [Get Cohere Key](https://dashboard.cohere.com/api-keys)
+        """)
 
-                    # Update progress
-                    progress_bar.progress(completed / len(selected_channel_names))
-                    status_text.text(f"Processed: {channel_name} - {status}")
 
-                    if status == "success" or status == "cached":
-                        st.session_state.summary_results[channel_name] = result
-                    elif status == "no_messages":
-                        st.warning(f"No messages found in #{channel_name}")
-                    elif status == "error":
-                        st.error(f"Error processing #{channel_name}: {result}")
+def show_no_subscriptions_screen():
+    """Display screen when no channels are subscribed."""
+    st.warning("No channels subscribed yet. Time to brew some insights! Subscribe to Slack channels in Settings.")
 
-            # Clear progress indicators
-            progress_container.empty()
+    if st.button("⚙️ Go to Settings", type="primary", use_container_width=True):
+        st.switch_page("pages/2_⚙️_Settings.py")
 
-            if st.session_state.summary_results:
-                st.success(f"✅ Generated {len(st.session_state.summary_results)} summaries!")
+    st.divider()
 
-                # Setup auto-refresh if enabled
-                if enable_auto_refresh:
-                    def background_refresh(channel_id, channel_name, date_range_type):
-                        """Background task to refresh summary."""
-                        try:
-                            start_ts, end_ts = get_date_range(date_range_type)
-                            messages = fetcher.fetch_messages(channel_id, start_ts, end_ts, Config.MAX_MESSAGES_PER_FETCH)
+    st.markdown("""
+    ### 🎯 What Happens Next?
 
-                            if messages:
-                                summary_data = summarizer.summarize_messages(messages, channel_name)
-                                summary_record = {
-                                    "channel_id": channel_id,
-                                    "channel_name": channel_name,
-                                    "time_start": int(start_ts),
-                                    "time_end": int(end_ts),
-                                    "last_refresh_ts": get_current_timestamp(),
-                                    "topics": summary_data.get("topics", []),
-                                    "actions": summary_data.get("actions", []),
-                                    "open_questions": summary_data.get("open_questions", []),
-                                    "tone": summary_data.get("tone", "neutral"),
-                                    "markdown": summary_data.get("markdown", ""),
-                                    "last_seen_ts": messages[-1]["ts"] if messages else ""
-                                }
-                                storage.save_summary(summary_record)
-                        except Exception as e:
-                            print(f"Error in background refresh for {channel_name}: {e}")
+    1. **Subscribe to Channels** - Choose which Slack channels to track
+    2. **Set Date Range** - Define the time period for summaries (Yesterday, Today, Last 7 Days)
+    3. **Generate Summaries** - Create AI-powered summaries of conversations
+    4. **View Dashboard** - See all your summaries in beautiful cards
+    5. **Enable Auto-Refresh** - Automatically update summaries at regular intervals
+    """)
 
-                    for channel_name in st.session_state.summary_results.keys():
-                        channel_id = channel_options[channel_name]
-                        job_id = f"refresh_{channel_id}"
 
-                        st.session_state.scheduler.schedule_channel_summary(
-                            job_id=job_id,
-                            callback=background_refresh,
-                            interval_hours=refresh_interval,
-                            channel_id=channel_id,
-                            channel_name=channel_name,
-                            date_range_type=range_type
-                        )
-                        st.session_state.scheduled_channels.add(channel_name)
+def display_dashboard_header(subscribed_channels):
+    """Display dashboard header with statistics."""
+    st.subheader("📊 Dashboard Overview")
 
-                    st.info(f"⏰ Auto-refresh enabled: Every {refresh_interval} hour{'s' if refresh_interval > 1 else ''}")
-            else:
-                st.warning("No summaries were generated")
+    # Get statistics
+    total_channels = len(subscribed_channels)
+    channel_ids = [ch['channel_id'] for ch in subscribed_channels]
 
-        except Exception as e:
-            st.error(f"Error generating summaries: {str(e)}")
-            return
+    # Get summaries from database
+    summaries = storage.get_subscribed_channel_summaries(channel_ids)
+    total_summaries = len(summaries)
+
+    # Calculate total topics and actions
+    total_topics = sum(len(s.get('topics', [])) for s in summaries)
+    total_actions = sum(len(s.get('actions', [])) for s in summaries)
+
+    # Display metrics
+    col_metric1, col_metric2, col_metric3, col_metric4 = st.columns(4)
+
+    with col_metric1:
+        st.metric(
+            label="📺 Subscribed Channels",
+            value=total_channels,
+            help="Number of channels you're tracking"
+        )
+
+    with col_metric2:
+        st.metric(
+            label="📝 Active Summaries",
+            value=total_summaries,
+            help="Number of channels with generated summaries"
+        )
+
+    with col_metric3:
+        st.metric(
+            label="🏷️ Total Topics",
+            value=total_topics,
+            help="Topics identified across all summaries"
+        )
+
+    with col_metric4:
+        st.metric(
+            label="✅ Action Items",
+            value=total_actions,
+            help="Action items tracked across all summaries"
+        )
+
+    st.divider()
+
+
+def display_summaries(subscribed_channels):
+    """Load and display summary cards."""
+
+    # Get channel IDs
+    channel_ids = [ch['channel_id'] for ch in subscribed_channels]
+
+    # Show loading state
+    with st.spinner("Loading summaries..."):
+        summaries = storage.get_subscribed_channel_summaries(channel_ids)
+
+    # Display header
+    col_header1, col_header2 = st.columns([3, 1])
+
+    with col_header1:
+        st.subheader("🎯 Channel Summaries")
+
+    with col_header2:
+        # Refresh button
+        if st.button("🔄 Refresh", use_container_width=True):
+            st.rerun()
 
     # Display summaries
-    if st.session_state.summary_results:
-        st.divider()
-        st.header("📊 Channel Summaries")
+    if summaries:
+        render_summary_cards_grid(summaries)
+    else:
+        # No summaries generated yet
+        st.info(f"No summaries generated yet. You've subscribed to {len(subscribed_channels)} channel(s). Time to brew some summaries!")
 
-        # Use tabs if multiple channels, otherwise direct display
-        if len(st.session_state.summary_results) == 1:
-            # Single channel - direct display
-            channel_name = list(st.session_state.summary_results.keys())[0]
-            summary = st.session_state.summary_results[channel_name]
-            display_summary(summary)
-        else:
-            # Multiple channels - use tabs
-            tabs = st.tabs([f"#{ch_name}" for ch_name in st.session_state.summary_results.keys()])
+        if st.button("🚀 Generate Summaries Now", type="primary", use_container_width=True):
+            st.switch_page("pages/2_⚙️_Settings.py")
 
-            for tab, (channel_name, summary) in zip(tabs, st.session_state.summary_results.items()):
-                with tab:
-                    display_summary(summary)
-
-
-def display_summary(summary):
-    """Display a single channel summary."""
-    # Header
-    st.subheader(f"#{summary['channel_name']}")
-    st.caption(format_date_range(summary['time_start'], summary['time_end']))
-
-    # Metadata cards
-    col_meta1, col_meta2, col_meta3 = st.columns(3)
-
-    with col_meta1:
-        st.metric("Topics", len(summary['topics']))
-
-    with col_meta2:
-        st.metric("Action Items", len(summary['actions']))
-
-    with col_meta3:
-        tone_emoji = {"positive": "😊", "negative": "😟", "neutral": "😐", "mixed": "🤔"}
-        st.metric("Tone", f"{tone_emoji.get(summary['tone'], '😐')} {summary['tone'].title()}")
-
-    st.divider()
-
-    # Summary content
-    col_content1, col_content2 = st.columns([3, 1])
-
-    with col_content1:
-        st.subheader("📝 Summary")
-        st.markdown(summary['markdown'])
-
-    with col_content2:
-        st.subheader("🏷️ Topics")
-        if summary['topics']:
-            for topic in summary['topics']:
-                st.markdown(f"- {topic}")
-        else:
-            st.caption("No topics extracted")
-
-        st.subheader("✅ Actions")
-        if summary['actions']:
-            for action in summary['actions']:
-                if isinstance(action, dict):
-                    owner = action.get('owner', 'Unknown')
-                    text = action.get('text', '')
-                    st.markdown(f"- **{owner}**: {text}")
-                else:
-                    st.markdown(f"- {action}")
-        else:
-            st.caption("No actions identified")
-
-        st.subheader("❓ Open Questions")
-        if summary['open_questions']:
-            for question in summary['open_questions']:
-                st.markdown(f"- {question}")
-        else:
-            st.caption("No open questions")
-
-    # Export and Share section
-    st.divider()
-    col_export1, col_export2, col_export3 = st.columns([2, 1, 1])
-
-    with col_export2:
-        st.download_button(
-            label="📥 Download Markdown",
-            data=summary['markdown'],
-            file_name=f"slack_summary_{summary['channel_name']}_{datetime.now().strftime('%Y%m%d')}.md",
-            mime="text/markdown",
-            key=f"download_{summary['channel_name']}"  # Unique key for each button
-        )
-
-    with col_export3:
-        if st.button("📤 Post to Slack", key=f"post_{summary['channel_name']}", use_container_width=True):
-            try:
-                # Get services from session state or create new ones
-                slack_token = st.session_state.get('slack_token')
-                if not slack_token:
-                    st.error("Slack token not available")
-                else:
-                    fetcher = SlackFetcher(slack_token)
-                    date_range_str = format_date_range(summary['time_start'], summary['time_end'])
-
-                    # Format and post message
-                    blocks = fetcher.format_summary_blocks(summary, date_range_str)
-                    fallback_text = f"Summary for #{summary['channel_name']} ({date_range_str})"
-
-                    fetcher.post_message(
-                        channel_id=summary['channel_id'],
-                        text=fallback_text,
-                        blocks=blocks
-                    )
-
-                    st.success(f"✅ Posted to #{summary['channel_name']}!")
-
-            except Exception as e:
-                st.error(f"Error posting to Slack: {str(e)}")
-                if "chat:write" in str(e):
-                    st.info("💡 Add 'chat:write' scope to your Slack app in OAuth & Permissions")
+        st.caption("💡 Tip: Go to Settings → Generate Summaries to create your first summaries!")
 
 
 if __name__ == "__main__":
