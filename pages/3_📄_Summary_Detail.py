@@ -17,6 +17,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), 'src
 from services.slack_fetcher import SlackFetcher
 from services.storage import SummaryStorage
 from services.summarizer import SlackSummarizer
+from services.action_recommender import ActionRecommender
+from services.action_executor import ActionExecutor
 from utils.helpers import format_date_range
 from utils.styling import inject_custom_css
 from config import Config
@@ -249,6 +251,59 @@ with col_export4:
             st.error(f"Error posting to Slack: {str(e)}")
             if "chat:write" in str(e):
                 st.info("💡 Add 'chat:write' scope to your Slack app in OAuth & Permissions")
+
+# Smart Actions Section
+st.divider()
+st.subheader("🤖 Smart Actions")
+st.caption("AI-powered action recommendations based on this summary")
+
+try:
+    # Generate recommendations
+    recommender = ActionRecommender()
+    recommendations = recommender.analyze_summary(summary)
+
+    if recommendations:
+        # Display actions in expandable sections
+        for idx, action in enumerate(recommendations):
+            with st.expander(f"{action['icon']} {action['title']}", expanded=False):
+                st.markdown(f"**{action['description']}**")
+                st.write(f"💡 {action['details']}")
+
+                # Show what will be posted
+                st.markdown("**Preview of message:**")
+                st.code(action['slack_message'], language='text')
+
+                # Execute button
+                button_key = f"execute_action_{action['type']}_{idx}"
+                if st.button(action['action_text'], key=button_key, type="primary"):
+                    # Get Slack token
+                    slack_token = st.session_state.get('slack_token')
+                    if not slack_token:
+                        st.error("Slack token not configured. Go to Settings.")
+                    else:
+                        try:
+                            # Execute action
+                            fetcher = SlackFetcher(slack_token)
+                            executor = ActionExecutor(fetcher)
+
+                            success, message = executor.execute_action(
+                                action,
+                                summary['channel_id'],
+                                summary['channel_name']
+                            )
+
+                            if success:
+                                st.success(message)
+                            else:
+                                st.error(message)
+
+                        except Exception as e:
+                            st.error(f"Error: {str(e)}")
+    else:
+        st.info("No smart actions available for this summary at the moment.")
+
+except Exception as e:
+    st.warning(f"Could not generate smart actions: {str(e)}")
 
 # Additional Information
 st.divider()

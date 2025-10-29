@@ -37,6 +37,12 @@ class Config:
     DEFAULT_REFRESH_INTERVAL = 3  # Hours
     AVAILABLE_INTERVALS = [1, 2, 3, 6, 12, 24]  # Hours
 
+    # Smart Actions Settings
+    ACTION_RECOMMENDATIONS_ENABLED = True
+    SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID")  # Optional: For music API integration
+    SPOTIFY_CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET")  # Optional
+    OPENWEATHER_API_KEY = os.getenv("OPENWEATHER_API_KEY")  # Optional: For weather-based food suggestions
+
     @classmethod
     def validate(cls):
         """Validate required configuration."""
