@@ -38,6 +38,7 @@ class SummaryStorage:
                     actions TEXT,
                     open_questions TEXT,
                     tone TEXT,
+                    mood_score INTEGER DEFAULT 50,
                     markdown TEXT,
                     last_seen_ts TEXT,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -60,8 +61,8 @@ class SummaryStorage:
             cursor = conn.execute("""
                 INSERT INTO summaries
                 (channel_id, channel_name, time_start, time_end, last_refresh_ts,
-                 topics, actions, open_questions, tone, markdown, last_seen_ts)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 topics, actions, open_questions, tone, mood_score, markdown, last_seen_ts)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(channel_id, time_start, time_end)
                 DO UPDATE SET
                     last_refresh_ts = excluded.last_refresh_ts,
@@ -69,6 +70,7 @@ class SummaryStorage:
                     actions = excluded.actions,
                     open_questions = excluded.open_questions,
                     tone = excluded.tone,
+                    mood_score = excluded.mood_score,
                     markdown = excluded.markdown,
                     last_seen_ts = excluded.last_seen_ts
             """, (
@@ -81,6 +83,7 @@ class SummaryStorage:
                 json.dumps(summary.get("actions", [])),
                 json.dumps(summary.get("open_questions", [])),
                 summary.get("tone", ""),
+                summary.get("mood_score", 50),
                 summary.get("markdown", ""),
                 summary.get("last_seen_ts", "")
             ))
@@ -180,6 +183,7 @@ class SummaryStorage:
             "actions": json.loads(row["actions"]) if row["actions"] else [],
             "open_questions": json.loads(row["open_questions"]) if row["open_questions"] else [],
             "tone": row["tone"],
+            "mood_score": row["mood_score"],
             "markdown": row["markdown"],
             "last_seen_ts": row["last_seen_ts"],
             "created_at": row["created_at"]

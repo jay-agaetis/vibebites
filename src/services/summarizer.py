@@ -35,6 +35,7 @@ Create a comprehensive summary with:
 2. Key decisions/actions with owners if mentioned (list)
 3. Open questions (list)
 4. Overall tone (one word: positive/neutral/negative/mixed)
+5. Mood score (0-100, where 0 is very negative and 100 is very positive, considering the overall tone, the number of completed actions, and the general vibe of the members in the conversation)
 
 Return as markdown followed by a JSON block:
 ```json
@@ -42,7 +43,8 @@ Return as markdown followed by a JSON block:
   "topics": ["topic1", "topic2"],
   "actions": [{{"text": "action", "owner": "person"}}],
   "open_questions": ["question1"],
-  "tone": "positive"
+  "tone": "positive",
+  "mood_score": 95
 }}
 ```
 
@@ -202,7 +204,8 @@ Final Recap:"""
                     "topics": metadata.get("topics", []),
                     "actions": metadata.get("actions", []),
                     "open_questions": metadata.get("open_questions", []),
-                    "tone": metadata.get("tone", "neutral")
+                    "tone": metadata.get("tone", "neutral"),
+                    "mood_score": metadata.get("mood_score", 50)
                 }
             else:
                 # Fallback: return markdown only
@@ -231,5 +234,6 @@ Final Recap:"""
             "topics": [],
             "actions": [],
             "open_questions": [],
-            "tone": "neutral"
+            "tone": "neutral",
+            "mood_score": 50
         }

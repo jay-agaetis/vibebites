@@ -1,11 +1,10 @@
-"""
-Slack Summary Streamer - Main Streamlit Application
-Fetches and summarizes Slack channel conversations using Cohere AI.
-"""
 import streamlit as st
 from datetime import datetime, date
 import sys
 import os
+import random
+import requests
+import json
 
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
@@ -29,6 +28,100 @@ if 'channels' not in st.session_state:
     st.session_state.channels = None
 if 'summary_result' not in st.session_state:
     st.session_state.summary_result = None
+
+def get_weather_description():
+    """Fetches a brief description of the current weather from Open-Meteo.com for Mumbai, India."""
+    try:
+        # Using coordinates for Mumbai, India
+        latitude = 19.076090
+        longitude = 72.877426
+        url = f"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current_weather=true"
+        response = requests.get(url)
+        response.raise_for_status()  # Raise an exception for HTTP errors
+        weather_data = response.json()
+
+        if "current_weather" in weather_data:
+            temperature = weather_data["current_weather"]["temperature"]
+            weathercode = weather_data["current_weather"]["weathercode"]
+
+            # Map weather codes to descriptions (simplified)
+            weather_codes = {
+                0: "Clear sky",
+                1: "Mostly clear",
+                2: "Partly cloudy",
+                3: "Overcast",
+                45: "Fog",
+                48: "Depositing rime fog",
+                51: "Drizzle light",
+                53: "Drizzle moderate",
+                55: "Drizzle dense intensity",
+                56: "Freezing Drizzle light",
+                57: "Freezing Drizzle dense intensity",
+                61: "Rain slight",
+                63: "Rain moderate",
+                65: "Rain heavy intensity",
+                66: "Freezing Rain light",
+                67: "Freezing Rain heavy intensity",
+                71: "Snow fall slight",
+                73: "Snow fall moderate",
+                75: "Snow fall heavy intensity",
+                77: "Snow grains",
+                80: "Rain showers slight",
+                81: "Rain showers moderate",
+                82: "Rain showers violent",
+                85: "Snow showers slight",
+                86: "Snow showers heavy",
+                95: "Thunderstorm slight or moderate",
+                96: "Thunderstorm with slight hail",
+                99: "Thunderstorm with heavy hail"
+            }
+            description = weather_codes.get(weathercode, "Unknown weather")
+            return f"{description}, {temperature}°C"
+        return "Weather data not available."
+    except requests.exceptions.RequestException as e:
+        return f"Error fetching weather: {e}"
+    except Exception as e:
+        return f"An unexpected error occurred: {e}"
+
+def get_recommendations(mood_score: int, weather_description: str, summarizer_obj) -> dict:
+    """Generates food and song recommendations based on mood score, weather, day, and time using an LLM prompt."""
+    current_time = datetime.now().strftime("%H:%M")
+    current_day = datetime.now().strftime("%A")
+
+    prompt = f"""Given the following information:
+- Current Weather: {weather_description}
+- Mood Score: {mood_score}/100
+- Day of the week: {current_day}
+- Time of day: {current_time}
+- Target audience: Indian palate and young generation
+
+Suggest one food item and one song to listen to. The food should be suitable for an Indian palate and the young generation, considering the weather, mood, day, and time. The song should be popular among the young generation in India, considering the mood. Provide the output in a JSON format with 'food' and 'song' keys.
+
+Example:
+{{"food": "Butter Chicken with Naan", "song": "Kesariya - Brahmastra"}}
+"""
+
+    try:
+        response = summarizer_obj.llm.invoke(prompt)
+        raw_response_content = response.content
+
+        # Extract JSON string from markdown code block
+        json_start = raw_response_content.find("```json")
+        json_end = raw_response_content.rfind("```")
+
+        if json_start != -1 and json_end != -1:
+            json_string = raw_response_content[json_start + len("```json"):json_end].strip()
+        else:
+            json_string = raw_response_content.strip() # Fallback if no markdown block
+
+        recommendations = json.loads(json_string)
+        return recommendations
+    except json.JSONDecodeError as e:
+        st.error(f"Error parsing LLM recommendations (JSONDecodeError): {e}. Raw response: {response.content}")
+        return {"food": "No food recommendation available.", "songs": "No song recommendation available."}
+    except Exception as e:
+        st.error(f"Error generating recommendations: {str(e)}")
+        return {"food": "No food recommendation available.", "songs": "No song recommendation available."}
 
 
 def main():
@@ -194,6 +287,7 @@ def main():
                     "actions": summary_data.get("actions", []),
                     "open_questions": summary_data.get("open_questions", []),
                     "tone": summary_data.get("tone", "neutral"),
+                    "mood_score": summary_data.get("mood_score", 50),
                     "markdown": summary_data.get("markdown", ""),
                     "last_seen_ts": messages[-1]["ts"] if messages else ""
                 }
@@ -217,7 +311,7 @@ def main():
         st.caption(format_date_range(summary['time_start'], summary['time_end']))
 
         # Metadata cards
-        col_meta1, col_meta2, col_meta3 = st.columns(3)
+        col_meta1, col_meta2, col_meta3, col_meta4 = st.columns(4)
 
         with col_meta1:
             st.metric("Topics", len(summary['topics']))
@@ -228,6 +322,9 @@ def main():
         with col_meta3:
             tone_emoji = {"positive": "😊", "negative": "😟", "neutral": "😐", "mixed": "🤔"}
             st.metric("Tone", f"{tone_emoji.get(summary['tone'], '😐')} {summary['tone'].title()}")
+
+        with col_meta4:
+            st.metric("Mood Score", f"{summary.get('mood_score', 50)}%")
 
         st.divider()
 
@@ -276,6 +373,69 @@ def main():
                 file_name=f"slack_summary_{summary['channel_name']}_{datetime.now().strftime('%Y%m%d')}.md",
                 mime="text/markdown"
             )
+
+        st.divider()
+        st.subheader("✨ Recommendations")
+
+        weather_description = get_weather_description()
+        st.info(f"Current Weather: {weather_description}")
+
+        recommendations = get_recommendations(summary.get('mood_score', 50), weather_description, summarizer)
+
+        st.write("**Food Recommendation:**", recommendations["food"])
+        st.write("**Song Recommendation:**", recommendations["song"])
+
+    st.divider()
+    st.subheader("🚀 Commands")
+    command_input = st.text_input("Enter a command (e.g., /reminder <message>, /poll <question>)", key="command_input")
+
+    if command_input.startswith("/reminder"):
+        reminder_message = command_input.replace("/reminder", "").strip()
+        if reminder_message:
+            if 'reminders' not in st.session_state:
+                st.session_state.reminders = []
+            st.session_state.reminders.append(reminder_message)
+            st.success(f"Reminder added: {reminder_message}")
+        else:
+            st.warning("Please provide a message for the reminder.")
+
+    elif command_input.startswith("/poll"):
+        poll_question = command_input.replace("/poll", "").strip()
+        if poll_question:
+            st.info(f"Generating poll for: {poll_question}")
+            poll_prompt = f"""Generate a poll with 3-4 options for the following question: '{poll_question}'.
+            Provide the output in a JSON format with 'question' and 'options' (list of strings) keys.
+            Example:
+            {{"question": "What is your favorite color?", "options": ["Red", "Blue", "Green", "Yellow"]}}
+            """
+            try:
+                poll_response = summarizer.llm.invoke(poll_prompt)
+                raw_poll_response_content = poll_response.content
+                
+                json_start = raw_poll_response_content.find("```json")
+                json_end = raw_poll_response_content.rfind("```")
+
+                if json_start != -1 and json_end != -1:
+                    json_string = raw_poll_response_content[json_start + len("```json"):json_end].strip()
+                else:
+                    json_string = raw_poll_response_content.strip() # Fallback if no markdown block
+
+                poll_data = json.loads(json_string)
+                st.write("**Poll Question:**", poll_data["question"])
+                for i, option in enumerate(poll_data["options"]):
+                    st.write(f"**Option {i+1}:** {option}")
+            except json.JSONDecodeError as e:
+                st.error(f"Error parsing LLM poll response (JSONDecodeError): {e}. Raw response: {poll_response.content}")
+            except Exception as e:
+                st.error(f"Error generating poll: {str(e)}")
+        else:
+            st.warning("Please provide a question for the poll.")
+
+    # Display reminders
+    if 'reminders' in st.session_state and st.session_state.reminders:
+        st.subheader("🔔 Active Reminders")
+        for i, reminder in enumerate(st.session_state.reminders):
+            st.write(f"- {reminder}")
 
 
 if __name__ == "__main__":
