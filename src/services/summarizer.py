@@ -96,6 +96,7 @@ Final Recap:"""
 
         # Store user resolver for use in document conversion
         self.user_resolver = user_resolver
+        self._user_cache = {}
 
         # Convert messages to text documents
         docs = self._messages_to_documents(messages)
@@ -131,9 +132,14 @@ Final Recap:"""
         Returns:
             User display name or ID if resolution fails
         """
+        if user_id in self._user_cache:
+            return self._user_cache[user_id]
+
         if hasattr(self, 'user_resolver') and self.user_resolver:
             try:
-                return self.user_resolver(user_id)
+                user_name = self.user_resolver(user_id)
+                self._user_cache[user_id] = user_name
+                return user_name
             except:
                 return user_id
         return user_id
