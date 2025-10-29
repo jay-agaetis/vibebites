@@ -1,0 +1,282 @@
+"""
+Slack Summary Streamer - Main Streamlit Application
+Fetches and summarizes Slack channel conversations using Cohere AI.
+"""
+import streamlit as st
+from datetime import datetime, date
+import sys
+import os
+
+# Add src to path
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
+
+from services.slack_fetcher import SlackFetcher
+from services.summarizer import SlackSummarizer
+from services.storage import SummaryStorage
+from utils.helpers import get_date_range, format_date_range, get_current_timestamp
+from config import Config
+
+
+# Page configuration
+st.set_page_config(
+    page_title="Slack Summary Streamer",
+    page_icon="💬",
+    layout="wide"
+)
+
+# Initialize session state
+if 'channels' not in st.session_state:
+    st.session_state.channels = None
+if 'summary_result' not in st.session_state:
+    st.session_state.summary_result = None
+
+
+def main():
+    """Main application flow."""
+    st.title("💬 Slack Summary Streamer")
+    st.markdown("Generate AI-powered summaries of Slack channel conversations")
+
+    # Sidebar for configuration
+    with st.sidebar:
+        st.header("⚙️ Configuration")
+
+        # API Token input - prioritize bot token
+        default_token = Config.SLACK_BOT_TOKEN or Config.SLACK_ACCESS_TOKEN or ""
+        slack_token = st.text_input(
+            "Slack Bot Token",
+            value=default_token,
+            type="password",
+            help="Enter your Slack Bot User OAuth Token (xoxb-...)"
+        )
+
+        cohere_key = st.text_input(
+            "Cohere API Key",
+            value=Config.COHERE_API_KEY or "",
+            type="password",
+            help="Enter your Cohere API key"
+        )
+
+        st.divider()
+        st.caption("Need tokens?")
+        st.caption("[Get Slack Token](https://api.slack.com/apps)")
+        st.caption("[Get Cohere Key](https://dashboard.cohere.com/api-keys)")
+
+    # Check if tokens are configured
+    if not slack_token or not cohere_key:
+        st.warning("Please configure your API tokens in the sidebar to continue.")
+        st.info("""
+        **Required Permissions for Slack Bot:**
+        - `channels:history` - Read messages from public channels
+        - `channels:read` - View basic channel information
+        """)
+        return
+
+    # Initialize services
+    try:
+        fetcher = SlackFetcher(slack_token)
+        summarizer = SlackSummarizer(
+            api_key=cohere_key,
+            model=Config.COHERE_MODEL,
+            temperature=Config.COHERE_TEMPERATURE,
+            chunk_size=Config.CHUNK_SIZE,
+            chunk_overlap=Config.CHUNK_OVERLAP
+        )
+        storage = SummaryStorage(Config.DATABASE_PATH)
+
+    except Exception as e:
+        st.error(f"Error initializing services: {str(e)}")
+        return
+
+    # Main interface
+    col1, col2 = st.columns([2, 1])
+
+    with col1:
+        st.subheader("📺 Channel Selection")
+
+        # Fetch channels
+        if st.session_state.channels is None:
+            with st.spinner("Loading channels..."):
+                try:
+                    st.session_state.channels = fetcher.get_channels()
+                except Exception as e:
+                    st.error(f"Error fetching channels: {str(e)}")
+                    return
+
+        # Channel selector
+        channel_options = {ch["name"]: ch["id"] for ch in st.session_state.channels}
+        selected_channel_name = st.selectbox(
+            "Select a channel",
+            options=list(channel_options.keys()),
+            help="Choose a public channel to summarize"
+        )
+        selected_channel_id = channel_options[selected_channel_name]
+
+    with col2:
+        st.subheader("📅 Date Range")
+
+        range_type = st.selectbox(
+            "Time Period",
+            options=["Yesterday", "Today", "Last 7 Days", "Custom"],
+            help="Select the time range for messages"
+        )
+
+        # Custom date inputs
+        if range_type == "Custom":
+            custom_start = st.date_input("Start Date", value=date.today())
+            custom_end = st.date_input("End Date", value=date.today())
+        else:
+            custom_start = None
+            custom_end = None
+
+    # Generate summary button
+    st.divider()
+
+    col_btn1, col_btn2, col_btn3 = st.columns([1, 1, 2])
+
+    with col_btn1:
+        generate_btn = st.button("🔄 Generate Summary", type="primary", use_container_width=True)
+
+    with col_btn2:
+        if st.session_state.summary_result:
+            clear_btn = st.button("🗑️ Clear", use_container_width=True)
+            if clear_btn:
+                st.session_state.summary_result = None
+                st.rerun()
+
+    # Generate summary
+    if generate_btn:
+        try:
+            # Get date range
+            if range_type == "Custom":
+                start_ts, end_ts = get_date_range(
+                    range_type,
+                    custom_start=custom_start.strftime("%Y-%m-%d"),
+                    custom_end=custom_end.strftime("%Y-%m-%d")
+                )
+            else:
+                start_ts, end_ts = get_date_range(range_type)
+
+            # Check for cached summary
+            cached = storage.get_summary(selected_channel_id, int(start_ts), int(end_ts))
+
+            if cached:
+                st.info("📦 Using cached summary. Click again to force refresh.")
+                st.session_state.summary_result = cached
+            else:
+                with st.spinner("Fetching messages..."):
+                    messages = fetcher.fetch_messages(
+                        channel_id=selected_channel_id,
+                        start_ts=start_ts,
+                        end_ts=end_ts,
+                        limit=Config.MAX_MESSAGES_PER_FETCH
+                    )
+
+                if not messages:
+                    st.warning("No messages found in the selected time range.")
+                    return
+
+                st.success(f"Fetched {len(messages)} messages")
+
+                with st.spinner("Generating summary with Cohere AI..."):
+                    summary_data = summarizer.summarize_messages(
+                        messages=messages,
+                        channel_name=selected_channel_name
+                    )
+
+                # Prepare summary for storage
+                summary_record = {
+                    "channel_id": selected_channel_id,
+                    "channel_name": selected_channel_name,
+                    "time_start": int(start_ts),
+                    "time_end": int(end_ts),
+                    "last_refresh_ts": get_current_timestamp(),
+                    "topics": summary_data.get("topics", []),
+                    "actions": summary_data.get("actions", []),
+                    "open_questions": summary_data.get("open_questions", []),
+                    "tone": summary_data.get("tone", "neutral"),
+                    "markdown": summary_data.get("markdown", ""),
+                    "last_seen_ts": messages[-1]["ts"] if messages else ""
+                }
+
+                # Save to database
+                storage.save_summary(summary_record)
+                st.session_state.summary_result = summary_record
+                st.success("Summary generated!")
+
+        except Exception as e:
+            st.error(f"Error generating summary: {str(e)}")
+            return
+
+    # Display summary
+    if st.session_state.summary_result:
+        st.divider()
+        summary = st.session_state.summary_result
+
+        # Header
+        st.header(f"📊 Summary: #{summary['channel_name']}")
+        st.caption(format_date_range(summary['time_start'], summary['time_end']))
+
+        # Metadata cards
+        col_meta1, col_meta2, col_meta3 = st.columns(3)
+
+        with col_meta1:
+            st.metric("Topics", len(summary['topics']))
+
+        with col_meta2:
+            st.metric("Action Items", len(summary['actions']))
+
+        with col_meta3:
+            tone_emoji = {"positive": "😊", "negative": "😟", "neutral": "😐", "mixed": "🤔"}
+            st.metric("Tone", f"{tone_emoji.get(summary['tone'], '😐')} {summary['tone'].title()}")
+
+        st.divider()
+
+        # Summary content
+        col_content1, col_content2 = st.columns([3, 1])
+
+        with col_content1:
+            st.subheader("📝 Summary")
+            st.markdown(summary['markdown'])
+
+        with col_content2:
+            st.subheader("🏷️ Topics")
+            if summary['topics']:
+                for topic in summary['topics']:
+                    st.markdown(f"- {topic}")
+            else:
+                st.caption("No topics extracted")
+
+            st.subheader("✅ Actions")
+            if summary['actions']:
+                for action in summary['actions']:
+                    if isinstance(action, dict):
+                        owner = action.get('owner', 'Unknown')
+                        text = action.get('text', '')
+                        st.markdown(f"- **{owner}**: {text}")
+                    else:
+                        st.markdown(f"- {action}")
+            else:
+                st.caption("No actions identified")
+
+            st.subheader("❓ Open Questions")
+            if summary['open_questions']:
+                for question in summary['open_questions']:
+                    st.markdown(f"- {question}")
+            else:
+                st.caption("No open questions")
+
+        # Export section
+        st.divider()
+        col_export1, col_export2 = st.columns([3, 1])
+
+        with col_export2:
+            st.download_button(
+                label="📥 Download Markdown",
+                data=summary['markdown'],
+                file_name=f"slack_summary_{summary['channel_name']}_{datetime.now().strftime('%Y%m%d')}.md",
+                mime="text/markdown"
+            )
+
+
+if __name__ == "__main__":
+    main()
