@@ -19,6 +19,7 @@ from services.scheduler import SummaryScheduler
 from utils.settings_manager import SettingsManager
 from utils.helpers import get_date_range, get_current_timestamp
 from utils.styling import inject_custom_css
+from utils.auth import AuthManager
 from config import Config
 
 # Page configuration
@@ -30,6 +31,12 @@ st.set_page_config(
 
 # Apply custom styling
 inject_custom_css()
+
+# Initialize authentication
+AuthManager.initialize_auth_state()
+
+# Check if user is authenticated
+AuthManager.require_auth()
 
 # Initialize session state
 SettingsManager.initialize_session_state()

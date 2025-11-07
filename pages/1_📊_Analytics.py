@@ -16,6 +16,7 @@ from services.storage import SummaryStorage
 from services.analytics import SummaryAnalytics
 from utils.settings_manager import SettingsManager
 from utils.styling import inject_custom_css
+from utils.auth import AuthManager
 from utils.colors import LATTE_SHADES, ESPRESSO_SHADES, MOCHA_SHADES
 from config import Config
 
@@ -28,6 +29,12 @@ st.set_page_config(
 
 # Apply custom styling
 inject_custom_css()
+
+# Initialize authentication
+AuthManager.initialize_auth_state()
+
+# Check if user is authenticated
+AuthManager.require_auth()
 
 # Initialize session state
 SettingsManager.initialize_session_state()

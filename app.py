@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
 from services.storage import SummaryStorage
 from utils.settings_manager import SettingsManager
 from utils.styling import inject_custom_css
+from utils.auth import AuthManager
 from components import render_summary_cards_grid, render_empty_state, render_loading_skeleton
 from config import Config
 
@@ -28,6 +29,12 @@ st.set_page_config(
 # Apply custom styling
 inject_custom_css()
 
+# Initialize authentication
+AuthManager.initialize_auth_state()
+
+# Check if user is authenticated
+AuthManager.require_auth()
+
 # Initialize session state
 SettingsManager.initialize_session_state()
 
@@ -38,9 +45,20 @@ storage = SummaryStorage(Config.DATABASE_PATH)
 def main():
     """Main dashboard flow."""
 
-    # Header
-    st.title("☕ VibeBites")
-    st.caption("Brewing insights from your Slack conversations")
+    # Header with user info
+    col_header1, col_header2 = st.columns([3, 1])
+
+    with col_header1:
+        st.title("☕ VibeBites")
+        st.caption("Brewing insights from your Slack conversations")
+
+    with col_header2:
+        user_info = AuthManager.get_current_user()
+        if user_info:
+            st.caption(f"👤 {user_info['name']}")
+            if st.button("🚪 Logout", use_container_width=True):
+                AuthManager.logout()
+                st.switch_page("pages/0_🔐_Login.py")
 
     st.divider()
 

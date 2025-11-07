@@ -21,6 +21,7 @@ from services.action_recommender import ActionRecommender
 from services.action_executor import ActionExecutor
 from utils.helpers import format_date_range
 from utils.styling import inject_custom_css
+from utils.auth import AuthManager
 from config import Config
 
 # Page configuration
@@ -32,6 +33,12 @@ st.set_page_config(
 
 # Apply custom styling
 inject_custom_css()
+
+# Initialize authentication
+AuthManager.initialize_auth_state()
+
+# Check if user is authenticated
+AuthManager.require_auth()
 
 # Initialize storage
 storage = SummaryStorage(Config.DATABASE_PATH)
